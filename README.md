@@ -87,7 +87,8 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/Emile098/palworld-server
   --storage local-lvm
 ```
 
-If `--ctid` is omitted, the next free ID from 120 upward is chosen automatically.
+If `--ctid` is omitted, the next free ID from 120 upward is chosen automatically.  
+If `--storage` is omitted, the installer shows a storage picker (defaults to `local-lvm` when available).
 
 From a local clone: `./install.sh`
 
