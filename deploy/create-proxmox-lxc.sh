@@ -91,6 +91,67 @@ next_free_ctid() {
   echo "$id"
 }
 
+# Active storages that can hold an LXC rootfs (rootdir content).
+list_rootfs_storages() {
+  pvesm status -content rootdir 2>/dev/null | awk 'NR > 1 && $2 != "disabled" && $3 == "active" { print $1 }'
+}
+
+random_password() {
+  # Avoid `tr </dev/urandom | head` — that exits 141 under `set -o pipefail`.
+  if command -v openssl >/dev/null 2>&1; then
+    openssl rand -hex 10
+    return 0
+  fi
+  if command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import secrets; print(secrets.token_hex(10))'
+    return 0
+  fi
+  # Last resort: read bytes without a SIGPIPE pipefail trap
+  dd if=/dev/urandom bs=16 count=1 status=none 2>/dev/null | od -An -tx1 | tr -d ' \n' | cut -c1-20
+}
+
+pick_storage_interactive() {
+  local -a storages=()
+  local line choice default_idx=1 i
+
+  mapfile -t storages < <(list_rootfs_storages)
+  if [[ "${#storages[@]}" -eq 0 ]]; then
+    return 1
+  fi
+
+  # Prefer local-lvm when present
+  for i in "${!storages[@]}"; do
+    if [[ "${storages[$i]}" == "local-lvm" ]]; then
+      default_idx=$((i + 1))
+      break
+    fi
+  done
+
+  if [[ ! -t 0 ]]; then
+    STORAGE="${storages[$((default_idx - 1))]}"
+    return 0
+  fi
+
+  echo
+  echo "Select storage for the LXC root disk:"
+  for i in "${!storages[@]}"; do
+    local mark=" "
+    [[ $((i + 1)) -eq "$default_idx" ]] && mark="*"
+    printf "  %s %2d) %s\n" "$mark" "$((i + 1))" "${storages[$i]}"
+  done
+  echo
+  printf "Storage number [%d]: " "$default_idx"
+  read -r choice || true
+  if [[ -z "${choice:-}" ]]; then
+    choice="$default_idx"
+  fi
+  if ! [[ "$choice" =~ ^[0-9]+$ ]] || [[ "$choice" -lt 1 || "$choice" -gt "${#storages[@]}" ]]; then
+    echo "Invalid selection: ${choice:-}" >&2
+    return 1
+  fi
+  STORAGE="${storages[$((choice - 1))]}"
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --ctid) CTID="$2"; shift 2 ;;
@@ -136,20 +197,29 @@ echo "==> Available storage:"
 pvesm status || true
 
 if [[ -z "$STORAGE" ]]; then
-  STORAGE="$(pvesm status -content rootdir 2>/dev/null | awk 'NR>1 {print $1; exit}')"
-  if [[ -z "$STORAGE" ]]; then
-    STORAGE="$(pvesm status 2>/dev/null | awk 'NR>1 {print $1; exit}')"
+  if ! pick_storage_interactive; then
+    echo "Could not select storage. Pass --storage local-lvm (or your storage id)." >&2
+    echo "Example:" >&2
+    echo "  bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/Emile098/palworld-server-status-discord-bot/main/install.sh)\" bash --storage local-lvm" >&2
+    exit 1
   fi
 fi
-if [[ -z "$STORAGE" ]]; then
-  echo "Could not auto-detect storage. Pass --storage local-lvm (or your storage id)." >&2
-  echo "Example: bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/Emile098/palworld-server-status-discord-bot/main/install.sh)\" bash --storage local-lvm" >&2
+
+# Validate chosen storage exists and is active
+if ! pvesm status 2>/dev/null | awk -v s="$STORAGE" 'NR > 1 && $1 == s && $3 == "active" { found=1 } END { exit !found }'; then
+  echo "Storage '$STORAGE' not found or not active. Use --storage <name>." >&2
+  pvesm status || true
   exit 1
 fi
+
 echo "==> Using storage: $STORAGE | bridge: $BRIDGE | ip: $IP_CONFIG"
 
 if [[ -z "$PASSWORD" ]]; then
-  PASSWORD="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 20)"
+  PASSWORD="$(random_password)"
+  if [[ -z "$PASSWORD" || "${#PASSWORD}" -lt 8 ]]; then
+    echo "Failed to generate a root password." >&2
+    exit 1
+  fi
   GENERATED_PASSWORD=1
 else
   GENERATED_PASSWORD=0
