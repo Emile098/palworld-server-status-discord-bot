@@ -67,62 +67,64 @@ python -m palstatus
 
 ## Proxmox LXC deploy (recommended)
 
-One script on the **Proxmox host** creates a Debian 12 LXC, installs Python, the bot, systemd, and a starter `.env`. You only edit secrets and start it.
+**One command** on the Proxmox host creates the LXC, installs everything, then opens an **on-screen setup wizard** in your terminal.
 
-### 1. On the Proxmox host
+### One-liner (Proxmox host, as root)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Emile098/palworld-server-status-discord-bot/main/install.sh | bash
+```
+
+Until this PR is merged, use the branch:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Emile098/palworld-server-status-discord-bot/cursor/proxmox-lxc-one-shot-9241/install.sh | REPO_BRANCH=cursor/proxmox-lxc-one-shot-9241 bash
+```
+
+Or from a clone:
 
 ```bash
 git clone https://github.com/Emile098/palworld-server-status-discord-bot.git
 cd palworld-server-status-discord-bot
-# until merged to main, use the PR branch:
-# git checkout cursor/palworld-discord-rcon-status-9241
-chmod +x deploy/create-proxmox-lxc.sh
-./deploy/create-proxmox-lxc.sh --ctid 120
+./install.sh
 ```
 
-Useful options:
+Optional flags (same as the underlying creator):
 
 ```bash
-./deploy/create-proxmox-lxc.sh --ctid 120 \
+./install.sh --ctid 120 \
   --bridge vmbr0 \
   --ip ip=192.168.1.80/24,gw=192.168.1.1 \
-  --storage local-lvm \
-  --memory 512
+  --storage local-lvm
 ```
 
-The script downloads a Debian 12 template if needed, creates an unprivileged CT (512 MB RAM / 4 GB disk by default), copies this repo in, runs the installer, and enables `palworld-discord-bot.service`.
+If `--ctid` is omitted, the next free ID from 120 upward is chosen automatically.
 
-### 2. Only remaining step — edit `.env`
+### Setup wizard
+
+After the container is built, the installer launches `palbot-configure` in your terminal and asks for:
+
+- Discord bot token
+- Discord channel ID
+- RCON host / port / password
+- Optional: max players, poll interval, channel name templates
+
+It writes `/opt/palworld-discord-bot/.env`, starts the service, and shows status.
+
+Re-run anytime:
 
 ```bash
-pct enter 120
+pct enter <CTID>
 palbot-configure
 ```
 
-`palbot-configure` opens `/opt/palworld-discord-bot/.env`, then restarts the bot.
-
-Fill in at least:
-
-- `DISCORD_BOT_TOKEN`
-- `DISCORD_CHANNEL_ID`
-- `RCON_HOST`
-- `RCON_PASSWORD`
-
-### 3. Verify
-
-```bash
-systemctl status palworld-discord-bot
-journalctl -u palworld-discord-bot -f
-```
+Skip the wizard during install with `./install.sh --no-wizard`.
 
 ### Manual install (existing LXC)
 
-If you already have a Debian/Ubuntu container:
-
 ```bash
 ./deploy/lxc-setup.sh
-nano /opt/palworld-discord-bot/.env
-systemctl start palworld-discord-bot
+palbot-configure
 ```
 
 ### Firewall checklist

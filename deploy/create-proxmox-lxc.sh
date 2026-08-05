@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Create a ready-to-use Proxmox LXC with the Palworld Discord status bot installed.
-# Run as root on the Proxmox VE HOST (not inside a container).
+# Create a ready-to-use Proxmox LXC with the Palworld Discord status bot,
+# then launch an on-screen config wizard in this terminal.
 #
-# Typical usage (from a clone of this repo on the Proxmox host):
-#   ./deploy/create-proxmox-lxc.sh --ctid 120
+# One command (from a clone on the Proxmox host):
+#   ./install.sh
 #
-# After it finishes you only need to edit .env and start the service:
-#   pct enter 120
-#   palbot-configure
+# Or:
+#   ./deploy/create-proxmox-lxc.sh
 set -euo pipefail
 
 if [[ "$(id -u)" -ne 0 ]]; then
@@ -24,7 +23,7 @@ SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
 SCRIPT_DIR="$(cd "$(dirname "$SCRIPT_PATH")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-# --- defaults (override with env vars or flags) ---
+# --- defaults ---
 CTID="${CTID:-}"
 HOSTNAME="${HOSTNAME:-palworld-discord-bot}"
 STORAGE="${STORAGE:-}"
@@ -41,20 +40,24 @@ PASSWORD="${PASSWORD:-}"
 SSH_KEYS="${SSH_KEYS:-}"
 REPO_URL="${REPO_URL:-https://github.com/Emile098/palworld-server-status-discord-bot.git}"
 REPO_BRANCH="${REPO_BRANCH:-main}"
-# Prefer packing the local checkout into the CT (works before/without GitHub merge)
 USE_LOCAL_TREE="${USE_LOCAL_TREE:-auto}"
 APP_DIR="/opt/palworld-discord-bot"
+RUN_WIZARD="${RUN_WIZARD:-1}"
 START_BOT="${START_BOT:-0}"
 
 usage() {
   cat <<'EOF'
 Usage: create-proxmox-lxc.sh [options]
 
-Creates a Debian 12 LXC, installs Python + the Discord/RCON status bot,
-enables the systemd service, and writes a starter .env you only need to edit.
+Creates a Debian 12 LXC, installs the Discord/RCON status bot, then opens
+an interactive setup wizard in this terminal (token, channel, RCON, …).
+
+One command:
+  ./install.sh
+  ./deploy/create-proxmox-lxc.sh
 
 Options:
-  --ctid ID              Container ID (required unless CTID env is set)
+  --ctid ID              Container ID (auto-picks a free ID from 120+ if omitted)
   --hostname NAME        Default: palworld-discord-bot
   --storage NAME         Rootfs storage (auto-detected if omitted)
   --template-storage S   Where to download the template (default: local)
@@ -70,11 +73,22 @@ Options:
   --repo URL             Git repo (only if not using local tree)
   --branch NAME          Git branch (default: main)
   --from-git             Force install via git clone instead of local files
-  --start-bot            Start the bot immediately after install
+  --no-wizard            Skip the interactive config wizard
+  --start-bot            Start bot without wizard (needs a real .env already)
   -h, --help             Show this help
-
-Environment variables with the same names (CTID, HOSTNAME, STORAGE, ...) also work.
 EOF
+}
+
+next_free_ctid() {
+  local id=120
+  while pct status "$id" >/dev/null 2>&1; do
+    id=$((id + 1))
+    if [[ "$id" -gt 999999 ]]; then
+      echo "No free CTID found." >&2
+      return 1
+    fi
+  done
+  echo "$id"
 }
 
 while [[ $# -gt 0 ]]; do
@@ -94,7 +108,8 @@ while [[ $# -gt 0 ]]; do
     --repo) REPO_URL="$2"; shift 2 ;;
     --branch) REPO_BRANCH="$2"; shift 2 ;;
     --from-git) USE_LOCAL_TREE=0; shift ;;
-    --start-bot) START_BOT=1; shift ;;
+    --no-wizard) RUN_WIZARD=0; shift ;;
+    --start-bot) START_BOT=1; RUN_WIZARD=0; shift ;;
     -h|--help) usage; exit 0 ;;
     *)
       echo "Unknown option: $1" >&2
@@ -105,8 +120,8 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$CTID" ]]; then
-  echo "--ctid is required (example: --ctid 120)" >&2
-  exit 1
+  CTID="$(next_free_ctid)"
+  echo "==> Auto-selected free CTID: $CTID"
 fi
 
 if pct status "$CTID" >/dev/null 2>&1; then
@@ -236,28 +251,13 @@ else
 fi
 
 echo "==> Running in-container installer"
-pct exec "$CTID" -- bash -c "chmod +x '$APP_DIR/deploy/lxc-setup.sh' && cd '$APP_DIR' && ./deploy/lxc-setup.sh"
+pct exec "$CTID" -- bash -c "chmod +x '$APP_DIR/deploy/'*.sh && cd '$APP_DIR' && ./deploy/lxc-setup.sh"
 
-pct exec "$CTID" -- bash -c "cat > /etc/motd <<'MOTD'
-
-Palworld Discord Status Bot LXC
-================================
-1) Edit config:  nano /opt/palworld-discord-bot/.env
-2) Start bot:    systemctl start palworld-discord-bot
-3) Follow logs:  journalctl -u palworld-discord-bot -f
-
-Or just run:     palbot-configure
-
-MOTD
-chmod 600 '$APP_DIR/.env'
-chown palbot:palbot '$APP_DIR/.env'
-"
+pct exec "$CTID" -- bash -c "chmod 600 '$APP_DIR/.env'; chown palbot:palbot '$APP_DIR/.env'"
 
 if [[ "$START_BOT" == "1" ]]; then
   echo "==> Starting bot service"
   pct exec "$CTID" -- systemctl start palworld-discord-bot
-else
-  echo "==> Bot installed and enabled; waiting for you to edit .env before start"
 fi
 
 IP_ADDR="$(pct exec "$CTID" -- bash -c "hostname -I 2>/dev/null | awk '{print \$1}'" || true)"
@@ -270,18 +270,28 @@ Storage=$STORAGE  bridge=$BRIDGE  ip=$IP_CONFIG
 ${IP_ADDR:+Detected address: $IP_ADDR}
 Root password: $PASSWORD
 $([ "$GENERATED_PASSWORD" -eq 1 ] && echo "(generated — save this)" || true)
-
-Only remaining step:
-
-  pct enter $CTID
-  palbot-configure
-
-That opens /opt/palworld-discord-bot/.env, then starts the bot.
-
-Required values:
-  DISCORD_BOT_TOKEN
-  DISCORD_CHANNEL_ID
-  RCON_HOST
-  RCON_PASSWORD
 ============================================================
 EOF
+
+if [[ "$RUN_WIZARD" == "1" ]]; then
+  if [[ ! -t 0 ]]; then
+    echo
+    echo "No interactive TTY detected — skipping wizard."
+    echo "Configure later with:"
+    echo "  pct enter $CTID"
+    echo "  palbot-configure"
+    exit 0
+  fi
+  echo
+  echo "==> Launching on-screen setup wizard (Ctrl+C to cancel)"
+  echo "    You can re-run it anytime: pct enter $CTID  →  palbot-configure"
+  echo
+  sleep 1
+  # Keep stdin/stdout attached so prompts work in this terminal
+  pct exec "$CTID" -- /usr/local/bin/palbot-configure
+else
+  echo
+  echo "Wizard skipped. Configure later with:"
+  echo "  pct enter $CTID"
+  echo "  palbot-configure"
+fi
