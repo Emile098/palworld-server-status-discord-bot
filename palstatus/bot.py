@@ -21,8 +21,10 @@ def format_channel_name(cfg: Config, status: ServerStatus) -> str:
     if not status.online:
         name = cfg.channel_name_offline
     else:
+        # Discord strips "/" from channel names, so "2/32" becomes "232".
+        # Use a hyphen instead: "2-32".
         if cfg.max_players > 0:
-            players = f"{status.player_count}/{cfg.max_players}"
+            players = f"{status.player_count}-{cfg.max_players}"
         else:
             players = str(status.player_count)
         name = cfg.channel_name_online.format(
@@ -31,6 +33,8 @@ def format_channel_name(cfg: Config, status: ServerStatus) -> str:
             max=cfg.max_players,
         )
     name = _BAD_CHARS.sub("", name).strip()
+    # Defensive: Discord also rejects/strips these in channel names
+    name = name.replace("/", "-").replace("\\", "-")
     return name[:100] or "server-status"
 
 

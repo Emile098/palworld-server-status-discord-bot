@@ -4,7 +4,7 @@ Updates a Discord **channel name** with your Palworld server’s online/offline 
 
 Example names:
 
-- `🟢｜online｜3/32`
+- `🟢｜online｜3-32`
 - `🔴｜offline`
 
 Designed to run in a small **Proxmox LXC** (Debian/Ubuntu) via systemd.
@@ -63,7 +63,7 @@ python -m palstatus
 | `RCON_TIMEOUT_SECONDS` | no | Default `5` |
 | `CHANNEL_NAME_ONLINE` | no | Template; `{players}`, `{count}`, `{max}` |
 | `CHANNEL_NAME_OFFLINE` | no | Offline channel name |
-| `MAX_PLAYERS` | no | Used in `{players}` as `n/max`; `0` = count only |
+| `MAX_PLAYERS` | no | Used in `{players}` as `n-max` (Discord-safe); `0` = count only |
 
 ## Proxmox LXC deploy (recommended)
 
