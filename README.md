@@ -72,33 +72,24 @@ python -m palstatus
 ### One-liner (Proxmox host, as root)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Emile098/palworld-server-status-discord-bot/main/install.sh | bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Emile098/palworld-server-status-discord-bot/main/install.sh)"
 ```
 
-Until this PR is merged, use the branch:
+Use that form (not `curl | bash`) so the wizard can still read your keyboard.
+
+With options:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Emile098/palworld-server-status-discord-bot/cursor/proxmox-lxc-one-shot-9241/install.sh | REPO_BRANCH=cursor/proxmox-lxc-one-shot-9241 bash
-```
-
-Or from a clone:
-
-```bash
-git clone https://github.com/Emile098/palworld-server-status-discord-bot.git
-cd palworld-server-status-discord-bot
-./install.sh
-```
-
-Optional flags (same as the underlying creator):
-
-```bash
-./install.sh --ctid 120 \
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/Emile098/palworld-server-status-discord-bot/main/install.sh)" bash \
+  --ctid 120 \
   --bridge vmbr0 \
   --ip ip=192.168.1.80/24,gw=192.168.1.1 \
   --storage local-lvm
 ```
 
 If `--ctid` is omitted, the next free ID from 120 upward is chosen automatically.
+
+From a local clone: `./install.sh`
 
 ### Setup wizard
 
