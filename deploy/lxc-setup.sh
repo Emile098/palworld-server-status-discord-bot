@@ -7,6 +7,7 @@ APP_DIR="${APP_DIR:-/opt/palworld-discord-bot}"
 SERVICE_USER="${SERVICE_USER:-palbot}"
 REPO_SRC="${REPO_SRC:-}"
 START_SERVICE="${START_SERVICE:-0}"
+RUN_WIZARD="${RUN_WIZARD:-0}"
 
 if [[ "$(id -u)" -ne 0 ]]; then
   echo "Run this script as root inside the LXC." >&2
@@ -39,7 +40,6 @@ if [[ -n "$REPO_SRC" ]]; then
     git clone "$REPO_SRC" "$APP_DIR"
   fi
 elif [[ -f "./requirements.txt" && -d "./palstatus" ]]; then
-  # Install from the directory containing this script / project checkout
   SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
   rsync -a --delete \
     --exclude '.venv' \
@@ -64,32 +64,32 @@ fi
 chmod 600 .env
 
 install -m 644 deploy/palworld-discord-bot.service /etc/systemd/system/palworld-discord-bot.service
+install -m 755 deploy/palbot-wizard.sh /usr/local/bin/palbot-configure
+# Convenience alias
+ln -sfn /usr/local/bin/palbot-configure /usr/local/bin/palbot-wizard
+
 systemctl daemon-reload
 systemctl enable palworld-discord-bot.service
 
 chown -R "$SERVICE_USER:$SERVICE_USER" "$APP_DIR"
 
+cat > /etc/motd <<'MOTD'
+
+Palworld Discord Status Bot LXC
+================================
+Configure / start:   palbot-configure
+Follow logs:         journalctl -u palworld-discord-bot -f
+
+MOTD
+
 if [[ "$START_SERVICE" == "1" ]]; then
   systemctl restart palworld-discord-bot.service
 fi
 
-cat > /usr/local/bin/palbot-configure <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-ENV_FILE=/opt/palworld-discord-bot/.env
-"${EDITOR:-nano}" "$ENV_FILE"
-chown palbot:palbot "$ENV_FILE"
-chmod 600 "$ENV_FILE"
-systemctl restart palworld-discord-bot
-systemctl --no-pager --full status palworld-discord-bot || true
-echo
-echo "Logs: journalctl -u palworld-discord-bot -f"
-EOF
-chmod 755 /usr/local/bin/palbot-configure
-
 echo
 echo "Install complete at $APP_DIR"
-echo "Edit .env then start:"
-echo "  nano $APP_DIR/.env"
-echo "  systemctl start palworld-discord-bot"
-echo "Or run: palbot-configure"
+echo "Run the setup wizard: palbot-configure"
+
+if [[ "$RUN_WIZARD" == "1" ]]; then
+  exec /usr/local/bin/palbot-configure
+fi
