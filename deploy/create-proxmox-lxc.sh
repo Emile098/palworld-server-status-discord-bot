@@ -130,6 +130,11 @@ if pct status "$CTID" >/dev/null 2>&1; then
   exit 1
 fi
 
+echo "==> Proxmox host: $(hostname)"
+command -v pveversion >/dev/null && pveversion || true
+echo "==> Available storage:"
+pvesm status || true
+
 if [[ -z "$STORAGE" ]]; then
   STORAGE="$(pvesm status -content rootdir 2>/dev/null | awk 'NR>1 {print $1; exit}')"
   if [[ -z "$STORAGE" ]]; then
@@ -138,8 +143,10 @@ if [[ -z "$STORAGE" ]]; then
 fi
 if [[ -z "$STORAGE" ]]; then
   echo "Could not auto-detect storage. Pass --storage local-lvm (or your storage id)." >&2
+  echo "Example: bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/Emile098/palworld-server-status-discord-bot/main/install.sh)\" bash --storage local-lvm" >&2
   exit 1
 fi
+echo "==> Using storage: $STORAGE | bridge: $BRIDGE | ip: $IP_CONFIG"
 
 if [[ -z "$PASSWORD" ]]; then
   PASSWORD="$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 20)"

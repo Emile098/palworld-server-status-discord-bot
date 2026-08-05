@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-command Proxmox install for the Palworld Discord status bot.
 #
-# On your Proxmox VE host (as root) — copy/paste this ONE line:
+# On your Proxmox VE host shell (as root) — copy/paste this ONE line:
 #
 #   bash -c "$(curl -fsSL https://raw.githubusercontent.com/Emile098/palworld-server-status-discord-bot/main/install.sh)"
 #
@@ -9,14 +9,7 @@
 #
 #   bash -c "$(curl -fsSL https://raw.githubusercontent.com/Emile098/palworld-server-status-discord-bot/main/install.sh)" bash --ctid 120
 #
-# Or from a local clone:
-#
-#   ./install.sh
-#   ./install.sh --ctid 120 --ip ip=192.168.1.80/24,gw=192.168.1.1
-#
 # Creates the LXC, installs everything, then opens the terminal config wizard.
-# IMPORTANT: use bash -c "$(curl ...)" — do NOT pipe curl into bash, or the
-# wizard cannot read your keyboard (stdin would be the script).
 set -euo pipefail
 
 REPO_URL="${REPO_URL:-https://github.com/Emile098/palworld-server-status-discord-bot.git}"
@@ -26,16 +19,23 @@ INSTALL_URL="${INSTALL_URL:-https://raw.githubusercontent.com/Emile098/palworld-
 ONE_LINER="bash -c \"\$(curl -fsSL ${INSTALL_URL})\""
 
 if [[ "$(id -u)" -ne 0 ]]; then
-  echo "Run as root on the Proxmox host." >&2
+  echo "ERROR: Run as root on the Proxmox HOST (node shell), not inside a VM/LXC." >&2
   exit 1
 fi
 
 if ! command -v pct >/dev/null 2>&1; then
-  echo "pct not found — this must run on a Proxmox VE host." >&2
+  cat <<EOF >&2
+ERROR: pct not found. This must run on the Proxmox VE HOST shell.
+
+Open the node Shell in the Proxmox UI (Datacenter → your node → Shell),
+then run:
+
+  ${ONE_LINER}
+EOF
   exit 1
 fi
 
-# curl|bash steals stdin → interactive wizard cannot prompt
+# curl|bash steals stdin. Re-launch via bash -c so the wizard can prompt.
 want_wizard=1
 for arg in "$@"; do
   case "$arg" in
@@ -43,19 +43,26 @@ for arg in "$@"; do
   esac
 done
 
+if [[ "$want_wizard" -eq 1 && ! -t 0 && "${PALBOT_REEXEC:-}" != "1" ]]; then
+  echo "==> Detected curl|bash (no TTY). Re-launching so the wizard can use your keyboard..."
+  echo "    Prefer this form next time:"
+  echo "    ${ONE_LINER}"
+  echo
+  if ! command -v curl >/dev/null 2>&1; then
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -qq
+    apt-get install -y -qq curl ca-certificates >/dev/null
+  fi
+  # Re-download and run with a real stdin (terminal). Pass flags after dummy $0.
+  exec env PALBOT_REEXEC=1 bash -c "$(curl -fsSL "$INSTALL_URL")" bash "$@"
+fi
+
 if [[ "$want_wizard" -eq 1 && ! -t 0 ]]; then
   cat <<EOF >&2
-ERROR: stdin is not a terminal, so the setup wizard cannot ask you questions.
-
-Do not run:  curl ... | bash
-
-Run this instead (keeps your keyboard attached):
+ERROR: still no terminal on stdin after re-launch.
+Run this from an interactive Proxmox node Shell:
 
   ${ONE_LINER}
-
-Optional flags go after a dummy \$0 name:
-
-  bash -c "\$(curl -fsSL ${INSTALL_URL})" bash --ctid 120
 EOF
   exit 1
 fi
@@ -105,14 +112,23 @@ cleanup() {
 trap cleanup EXIT
 
 echo "==> Palworld Discord Status Bot — one-command Proxmox install"
+echo "    Host: $(hostname) | $(command -v pveversion >/dev/null && pveversion || echo 'pveversion n/a')"
 echo "    Wizard will start after the LXC is built."
 echo
 
-# Must not exec when ROOT lives in a temp clone — EXIT trap would delete it mid-run.
 set +e
 "$ROOT/deploy/create-proxmox-lxc.sh" "$@"
 code=$?
 set -e
 trap - EXIT
 cleanup
+
+if [[ "$code" -ne 0 ]]; then
+  echo
+  echo "ERROR: install failed (exit $code). No working container was finished." >&2
+  echo "Check messages above. Then re-run:" >&2
+  echo "  ${ONE_LINER}" >&2
+  echo
+  echo "List containers:  pct list" >&2
+fi
 exit "$code"
