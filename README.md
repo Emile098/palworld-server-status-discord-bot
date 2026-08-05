@@ -65,40 +65,64 @@ python -m palstatus
 | `CHANNEL_NAME_OFFLINE` | no | Offline channel name |
 | `MAX_PLAYERS` | no | Used in `{players}` as `n/max`; `0` = count only |
 
-## Proxmox LXC deploy
+## Proxmox LXC deploy (recommended)
 
-### 1. Create the container
+One script on the **Proxmox host** creates a Debian 12 LXC, installs Python, the bot, systemd, and a starter `.env`. You only edit secrets and start it.
 
-In Proxmox:
-
-- Template: Debian 12 or Ubuntu 22.04/24.04
-- Unprivileged LXC is fine
-- Memory: 256–512 MB is enough
-- Disk: 2–4 GB
-- Network: must reach the Palworld RCON port (and Discord outbound HTTPS)
-
-### 2. Install inside the LXC
-
-Copy this repo into the container (git clone, `pct push`, or scp), then as root:
+### 1. On the Proxmox host
 
 ```bash
-chmod +x deploy/lxc-setup.sh
-./deploy/lxc-setup.sh
+git clone https://github.com/Emile098/palworld-server-status-discord-bot.git
+cd palworld-server-status-discord-bot
+# until merged to main, use the PR branch:
+# git checkout cursor/palworld-discord-rcon-status-9241
+chmod +x deploy/create-proxmox-lxc.sh
+./deploy/create-proxmox-lxc.sh --ctid 120
 ```
 
-Or clone directly:
+Useful options:
 
 ```bash
-REPO_SRC="https://github.com/YOUR_USER/YOUR_REPO.git" ./deploy/lxc-setup.sh
+./deploy/create-proxmox-lxc.sh --ctid 120 \
+  --bridge vmbr0 \
+  --ip ip=192.168.1.80/24,gw=192.168.1.1 \
+  --storage local-lvm \
+  --memory 512
 ```
 
-### 3. Configure and start
+The script downloads a Debian 12 template if needed, creates an unprivileged CT (512 MB RAM / 4 GB disk by default), copies this repo in, runs the installer, and enables `palworld-discord-bot.service`.
+
+### 2. Only remaining step — edit `.env`
 
 ```bash
-nano /opt/palworld-discord-bot/.env
-systemctl start palworld-discord-bot
+pct enter 120
+palbot-configure
+```
+
+`palbot-configure` opens `/opt/palworld-discord-bot/.env`, then restarts the bot.
+
+Fill in at least:
+
+- `DISCORD_BOT_TOKEN`
+- `DISCORD_CHANNEL_ID`
+- `RCON_HOST`
+- `RCON_PASSWORD`
+
+### 3. Verify
+
+```bash
 systemctl status palworld-discord-bot
 journalctl -u palworld-discord-bot -f
+```
+
+### Manual install (existing LXC)
+
+If you already have a Debian/Ubuntu container:
+
+```bash
+./deploy/lxc-setup.sh
+nano /opt/palworld-discord-bot/.env
+systemctl start palworld-discord-bot
 ```
 
 ### Firewall checklist
