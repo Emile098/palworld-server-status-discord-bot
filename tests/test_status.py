@@ -40,7 +40,7 @@ def test_format_online_with_max():
         max_players=32,
     )
     name = format_channel_name(cfg, ServerStatus(online=True, player_count=3))
-    assert name == "🟢｜online｜3/32"
+    assert name == "🟢｜online｜3-32"
 
 
 def test_format_offline():
