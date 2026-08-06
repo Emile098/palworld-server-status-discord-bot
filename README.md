@@ -1,13 +1,13 @@
-# Palworld Discord Status Bot (RCON)
+# PalStatus
 
-Updates a Discord **channel name** with your Palworld server’s online/offline state and player count, polled over **Source RCON**.
+Discord channel status for your Palworld server — online/offline + player count, over **RCON**.
 
-Example names:
+Example channel names:
 
 - `🟢｜online｜3-32`
 - `🔴｜offline`
 
-Designed to run in a small **Proxmox LXC** (Debian/Ubuntu) via systemd.
+Built to run in a small **Proxmox LXC** (one-command install + setup wizard).
 
 ## How it works
 
