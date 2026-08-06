@@ -1,5 +1,5 @@
 [Unit]
-Description=Palworld Discord RCON status bot
+Description=PalStatus Discord RCON status bot
 After=network-online.target
 Wants=network-online.target
 

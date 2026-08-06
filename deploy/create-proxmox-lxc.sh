@@ -38,7 +38,7 @@ UNPRIVILEGED="${UNPRIVILEGED:-1}"
 ONBOOT="${ONBOOT:-1}"
 PASSWORD="${PASSWORD:-}"
 SSH_KEYS="${SSH_KEYS:-}"
-REPO_URL="${REPO_URL:-https://github.com/Emile098/palworld-server-status-discord-bot.git}"
+REPO_URL="${REPO_URL:-https://github.com/Emile098/palstatus.git}"
 REPO_BRANCH="${REPO_BRANCH:-main}"
 USE_LOCAL_TREE="${USE_LOCAL_TREE:-auto}"
 APP_DIR="/opt/palworld-discord-bot"
@@ -200,7 +200,7 @@ if [[ -z "$STORAGE" ]]; then
   if ! pick_storage_interactive; then
     echo "Could not select storage. Pass --storage local-lvm (or your storage id)." >&2
     echo "Example:" >&2
-    echo "  bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/Emile098/palworld-server-status-discord-bot/main/install.sh)\" bash --storage local-lvm" >&2
+    echo "  bash -c \"\$(curl -fsSL https://raw.githubusercontent.com/Emile098/palstatus/main/install.sh)\" bash --storage local-lvm" >&2
     exit 1
   fi
 fi

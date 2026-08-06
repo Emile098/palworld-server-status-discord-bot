@@ -75,7 +75,7 @@ chown -R "$SERVICE_USER:$SERVICE_USER" "$APP_DIR"
 
 cat > /etc/motd <<'MOTD'
 
-Palworld Discord Status Bot LXC
+PalStatus LXC
 ================================
 Configure / start:   palbot-configure
 Follow logs:         journalctl -u palworld-discord-bot -f

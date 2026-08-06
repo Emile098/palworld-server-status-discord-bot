@@ -3,18 +3,18 @@
 #
 # On your Proxmox VE host shell (as root) — copy/paste this ONE line:
 #
-#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/Emile098/palworld-server-status-discord-bot/main/install.sh)"
+#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/Emile098/palstatus/main/install.sh)"
 #
 # With options:
 #
-#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/Emile098/palworld-server-status-discord-bot/main/install.sh)" bash --ctid 120
+#   bash -c "$(curl -fsSL https://raw.githubusercontent.com/Emile098/palstatus/main/install.sh)" bash --ctid 120
 #
 # Creates the LXC, installs everything, then opens the terminal config wizard.
 set -euo pipefail
 
-REPO_URL="${REPO_URL:-https://github.com/Emile098/palworld-server-status-discord-bot.git}"
+REPO_URL="${REPO_URL:-https://github.com/Emile098/palstatus.git}"
 REPO_BRANCH="${REPO_BRANCH:-main}"
-INSTALL_URL="${INSTALL_URL:-https://raw.githubusercontent.com/Emile098/palworld-server-status-discord-bot/${REPO_BRANCH}/install.sh}"
+INSTALL_URL="${INSTALL_URL:-https://raw.githubusercontent.com/Emile098/palstatus/${REPO_BRANCH}/install.sh}"
 
 ONE_LINER="bash -c \"\$(curl -fsSL ${INSTALL_URL})\""
 
@@ -111,7 +111,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "==> Palworld Discord Status Bot — one-command Proxmox install"
+echo "==> PalStatus — one-command Proxmox install"
 echo "    Host: $(hostname) | $(command -v pveversion >/dev/null && pveversion || echo 'pveversion n/a')"
 echo "    Wizard will start after the LXC is built."
 echo

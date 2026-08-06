@@ -174,7 +174,7 @@ banner() {
   cat <<EOF
 ${c_bold}${c_green}
 ╔══════════════════════════════════════════════╗
-║   Palworld Discord Status Bot — Setup Wizard ║
+║   PalStatus — Setup Wizard ║
 ╚══════════════════════════════════════════════╝
 ${c_reset}
 This will configure ${c_bold}$ENV_FILE${c_reset}
