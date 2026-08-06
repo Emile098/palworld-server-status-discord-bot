@@ -79,6 +79,10 @@ prompt() {
   if [[ -z "$reply" ]]; then
     reply="$show_default"
   fi
+  # Trim whitespace/CR from pasted values (common when pasting tokens)
+  reply="${reply#"${reply%%[![:space:]]*}"}"
+  reply="${reply%"${reply##*[![:space:]]}"}"
+  reply="${reply//$'\r'/}"
   printf -v "$var" '%s' "$reply"
 }
 
@@ -97,6 +101,9 @@ validate() {
   local errors=0
   if is_placeholder "$DISCORD_BOT_TOKEN"; then
     echo "${c_red}• Discord bot token is missing${c_reset}"
+    errors=1
+  elif [[ "$DISCORD_BOT_TOKEN" != *.*.* ]]; then
+    echo "${c_red}• Discord bot token looks wrong (expected form like AAAA.BBBB.CCCC)${c_reset}"
     errors=1
   fi
   if ! [[ "$DISCORD_CHANNEL_ID" =~ ^[0-9]{5,30}$ ]]; then
