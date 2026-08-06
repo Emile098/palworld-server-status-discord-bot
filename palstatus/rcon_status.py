@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from dataclasses import dataclass
 
 from rcon.source import Client
@@ -47,18 +48,46 @@ def count_players(show_players_response: str) -> int:
     return count
 
 
+def _rcon_show_players(
+    host: str,
+    port: int,
+    password: str,
+    timeout: float,
+) -> str:
+    """Run ShowPlayers with Palworld-tolerant RCON options.
+
+    Palworld's RCON often replies with packet id 0 instead of echoing the
+    request id, which makes strict Source RCON clients raise
+    "packet ID mismatch". enforce_id=False accepts those replies.
+    """
+    with Client(host, port, passwd=password, timeout=timeout) as client:
+        return client.run("ShowPlayers", enforce_id=False)
+
+
 def fetch_status(
     host: str,
     port: int,
     password: str,
     timeout: float = 5.0,
+    retries: int = 3,
 ) -> ServerStatus:
     """Connect over RCON and return online + player count."""
-    try:
-        with Client(host, port, passwd=password, timeout=timeout) as client:
-            response = client.run("ShowPlayers")
-        players = count_players(response)
-        return ServerStatus(online=True, player_count=players)
-    except Exception as exc:  # noqa: BLE001 — any RCON failure means offline/unreachable
-        logger.warning("RCON check failed: %s", exc)
-        return ServerStatus(online=False, player_count=0, error=str(exc))
+    last_error: str | None = None
+
+    for attempt in range(1, max(1, retries) + 1):
+        try:
+            response = _rcon_show_players(host, port, password, timeout)
+            players = count_players(response)
+            return ServerStatus(online=True, player_count=players)
+        except Exception as exc:  # noqa: BLE001 — treat RCON failures as offline
+            last_error = str(exc)
+            logger.warning(
+                "RCON check failed (attempt %s/%s): %s",
+                attempt,
+                retries,
+                exc,
+            )
+            if attempt < retries:
+                time.sleep(min(2.0, timeout))
+
+    return ServerStatus(online=False, player_count=0, error=last_error)
